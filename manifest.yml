@@ -1,0 +1,37 @@
+# Spider Paint on Forge. `forge register` writes the real app id below.
+modules:
+  macro:
+    - key: spider-paint-macro
+      resource: spider
+      title: Spider Paint
+      description: A walkable, editable 3D scene inside the page
+      category: media
+      viewportSize: large
+  confluence:globalPage:
+    - key: spider-paint-page
+      resource: spider
+      title: Spider Paint
+      route: spider-paint
+resources:
+  - key: spider
+    path: static/spider
+permissions:
+  content:
+    scripts:
+      - unsafe-eval # the engine's WASM kernel (the CSP has no narrower wasm switch here)
+      - 'blob:' # the pick and galaxy workers start from blob URLs
+    styles:
+      - unsafe-inline
+  external:
+    fetch:
+      client:
+        - pengeszikra.github.io # the shared model library, 3draft-models
+        - raw.githubusercontent.com # the same files while Pages is off
+    styles:
+      - fonts.googleapis.com
+    fonts:
+      - fonts.gstatic.com
+app:
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  runtime:
+    name: nodejs22.x

@@ -1,0 +1,21 @@
+{
+  "name": "spider-forge",
+  "version": "26.12.16001",
+  "description": "Spider Paint as an Atlassian Forge app: a Confluence macro and a full page",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/build.mjs && node scripts/preview.mjs",
+    "lint": "forge lint",
+    "deploy": "node scripts/build.mjs && forge deploy",
+    "tunnel": "node scripts/build.mjs && forge tunnel"
+  },
+  "dependencies": {
+    "spider-paint": "26.12.16001"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
