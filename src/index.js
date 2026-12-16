@@ -4,11 +4,15 @@
 //
 // Transfer: the frontend and this function exchange the scene gzipped and in base64 (a resolver answer may be 5 MB,
 // a request about 500 KB). A large scene goes up in parts, kept for a moment in the app's key-value store.
-import Resolver from '@forge/resolver';
-import api, { route } from '@forge/api';
+import ResolverModule from '@forge/resolver';
+import apiModule, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 
+// The Forge packages are CommonJS: as an ES module (package.json "type": "module") the default import may be the whole
+// module.exports, with the real default under .default. Take whichever is there.
+const Resolver = typeof ResolverModule === 'function' ? ResolverModule : ResolverModule.default;
+const api = typeof apiModule.asUser === 'function' ? apiModule : apiModule.default;
 const resolver = new Resolver();
 const MAX_ANSWER = 4_800_000; // base64 characters (under the 5 MB answer limit)
 
