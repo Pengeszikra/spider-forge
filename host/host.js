@@ -74,26 +74,71 @@ async function start() {
 
   let savedEdits = app.edits();
   let saved = false;
+  let version = null; // the attachment version on screen
+  const settle = async () => {
+    for (let i = 0; i < 300 && app.busy(); i++) await new Promise((r) => setTimeout(r, 100));
+  };
+  // the page's scene into the program (at start, and when Rovo or someone else saved a newer one)
+  const loadFromPage = async () => {
+    const got = await invoke('load');
+    if (!got) return false;
+    await app.loadScene(JSON.parse(await gunzip(got.gz)));
+    await settle();
+    version = got.version;
+    savedEdits = app.edits();
+    saved = true;
+    return true;
+  };
   if (info.attachment) {
     status('loading the scene…');
     try {
-      const got = await invoke('load');
-      if (got) {
-        await app.loadScene(JSON.parse(await gunzip(got.gz)));
-        saved = true;
-      }
+      await loadFromPage();
     } catch (e) {
       return status(`the saved scene could not be opened: ${errText(e)}`);
     }
-    for (let i = 0; i < 300 && app.busy(); i++) await new Promise((r) => setTimeout(r, 100));
-    savedEdits = app.edits();
   }
   const when = info.attachment?.when ? new Date(info.attachment.when).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : null;
+  const dirty = () => canEdit && app.edits() !== savedEdits; // edits here since the last load or save
+  // ---- a newer version on the page (Rovo built something, or another user saved): reload it, unless there are edits here
+  let loadNewer = null;
+  let checking = false;
+  setInterval(async () => {
+    if (checking || saving || document.visibilityState !== 'visible') return;
+    checking = true;
+    try {
+      const now = await invoke('version');
+      if (now?.version && now.version !== version) {
+        if (!dirty()) {
+          status('a newer version on the page: loading…');
+          await loadFromPage();
+          status(`updated from the page ${clock()}`);
+        } else if (loadNewer) {
+          loadNewer.hidden = false;
+          status('a newer version is on the page; saving here would overwrite it');
+        }
+      }
+    } catch {
+    } finally {
+      checking = false;
+    }
+  }, 5000);
+  let saving = false;
   if (!canEdit) return status(saved ? 'view only' : 'view only · nothing saved here yet');
   status(saved ? `saved ${when ?? ''}`.trim() : 'not saved to the page yet');
+  loadNewer = Object.assign(document.createElement('button'), { type: 'button', textContent: 'load the page version', hidden: true, title: 'Drop the edits here and load what is saved on the page' });
+  bar.insertBefore(loadNewer, statusEl);
+  loadNewer.addEventListener('click', async () => {
+    loadNewer.hidden = true;
+    status('loading…');
+    try {
+      await loadFromPage();
+      status(`loaded from the page ${clock()}`);
+    } catch (e) {
+      status(`could not load: ${errText(e)}`);
+    }
+  });
 
   // ---- saving
-  let saving = false;
   const save = async () => {
     if (saving) return;
     saving = true;
@@ -101,7 +146,8 @@ async function start() {
     status('saving…');
     try {
       const data = await gzip(JSON.stringify(app.sceneFile('spider-paint')));
-      if (data.length <= CHUNK) await invoke('save', { data });
+      let res;
+      if (data.length <= CHUNK) res = await invoke('save', { data });
       else {
         const upload = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
         const parts = Math.ceil(data.length / CHUNK);
@@ -109,8 +155,10 @@ async function start() {
           status(`saving… ${Math.round((n / parts) * 100)}%`);
           await invoke('put', { upload, n, data: data.slice(n * CHUNK, (n + 1) * CHUNK) });
         }
-        await invoke('save', { upload, parts });
+        res = await invoke('save', { upload, parts });
       }
+      if (res?.version) version = res.version;
+      if (loadNewer) loadNewer.hidden = true;
       savedEdits = app.edits();
       saved = true;
       status(`saved ${clock()}`);
@@ -123,7 +171,7 @@ async function start() {
     }
   };
   // "changed since the last save": the program's undo history moved
-  const mark = () => button.classList.toggle('dirty', app.edits() !== savedEdits || !saved);
+  const mark = () => button.classList.toggle('dirty', dirty() || !saved);
   button.hidden = false;
   button.addEventListener('click', save);
   window.addEventListener(

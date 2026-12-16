@@ -2,3 +2,5 @@ node_modules/
 static/
 .forge/
 *.log
+src/modeller.js
+skills/*/references/

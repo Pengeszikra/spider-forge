@@ -14,12 +14,81 @@ modules:
       resource: spider
       title: Spider Paint
       route: spider-paint
+  rovo:agent:
+    - key: spider-paint-modeller-agent
+      name: Spider Paint modeller
+      description: Builds and changes the 3D scenes of the Spider Paint macros on this page.
+      prompt: resource:rovo;agent.md
+      conversationStarters:
+        - What is in the 3D scene on this page?
+        - Build a small wooden footbridge in the Spider Paint scene
+        - Add a table with four chairs to the scene
+      actions:
+        - spider-scene
+        - spider-build
+      skills:
+        - spider-paint-modeller
+  rovo:skill:
+    - key: spider-paint-modeller
+      source:
+        dir: skills/spider-paint-modeller
+      dependencies:
+        tools:
+          - spider-scene
+          - spider-build
+  action:
+    - key: spider-scene
+      name: Read the Spider Paint scene
+      function: rovo-scene
+      actionVerb: GET
+      description: >-
+        Lists what the 3D scene of a Spider Paint macro on the current Confluence page contains: every object's name and
+        bounding box (min, max in metres, Y up), the scene's bounds and groups. Call it before building.
+      inputs:
+        macro:
+          title: Macro
+          type: integer
+          required: false
+          description: Which Spider Paint macro on the page, counted from 1 in page order (default 1).
+    - key: spider-build
+      name: Build in the Spider Paint scene
+      function: rovo-build
+      actionVerb: UPDATE
+      description: >-
+        Runs modelling steps on the 3D scene of a Spider Paint macro on the current Confluence page and saves the result to
+        the page (the macro shows it within seconds). Steps are a JSON array of {"tool": "...", "args": {...}} using
+        Spider Paint's modelling steps (add_box, add_extrusion, add_mesh, transform, instance, group, place_on, boolean,
+        recolor, material, remove, list, inspect...). Answers each step's result and the failed steps.
+      inputs:
+        steps:
+          title: Steps
+          type: string
+          required: true
+          description: >-
+            A JSON array of steps, for example [{"tool":"add_box","args":{"name":"deck","size":[4,0.2,1.2],"at":[0,1,0],"mat":"wood"}}].
+            Metres, Y up, the ground at y = 0; add_box takes the center.
+        macro:
+          title: Macro
+          type: integer
+          required: false
+          description: Which Spider Paint macro on the page, counted from 1 in page order (default 1).
+        fresh:
+          title: Start from an empty scene
+          type: boolean
+          required: false
+          description: true to replace the whole scene instead of building on it. Only when the user asks for a new scene.
   function:
     - key: resolver
       handler: index.handler
+    - key: rovo-scene
+      handler: index.rovoScene
+    - key: rovo-build
+      handler: index.rovoBuild
 resources:
   - key: spider
     path: static/spider
+  - key: rovo
+    path: rovo
 permissions:
   scopes:
     - read:page:confluence # may this user edit the page (REST v2 operations)
