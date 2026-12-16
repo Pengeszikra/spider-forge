@@ -45,6 +45,6 @@ permissions:
     fonts:
       - fonts.gstatic.com
 app:
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/9bd45ba6-b09f-4fc3-98eb-0f5531ff83d0
   runtime:
     name: nodejs22.x
