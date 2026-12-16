@@ -42,8 +42,8 @@ modules:
       function: rovo-scene
       actionVerb: GET
       description: >-
-        Lists what the 3D scene of a Spider Paint macro on the current Confluence page contains: every object's name and
-        bounding box (min, max in metres, Y up), the scene's bounds and groups. Call it before building.
+        Lists what the 3D scene of a Spider Paint macro on this Confluence page holds: each object's name and bounding
+        box (metres, Y up), the scene bounds and groups. Call it before building.
       inputs:
         macro:
           title: Macro
@@ -55,18 +55,16 @@ modules:
       function: rovo-build
       actionVerb: UPDATE
       description: >-
-        Runs modelling steps on the 3D scene of a Spider Paint macro on the current Confluence page and saves the result to
-        the page (the macro shows it within seconds). Steps are a JSON array of {"tool": "...", "args": {...}} using
-        Spider Paint's modelling steps (add_box, add_extrusion, add_mesh, transform, instance, group, place_on, boolean,
-        recolor, material, remove, list, inspect...). Answers each step's result and the failed steps.
+        Runs Spider Paint modelling steps (add_box, add_extrusion, instance, transform, group, material...) on the 3D
+        scene of a Spider Paint macro on this page and saves it to the page. Answers each step's result.
       inputs:
         steps:
           title: Steps
           type: string
           required: true
           description: >-
-            A JSON array of steps, for example [{"tool":"add_box","args":{"name":"deck","size":[4,0.2,1.2],"at":[0,1,0],"mat":"wood"}}].
-            Metres, Y up, the ground at y = 0; add_box takes the center.
+            JSON array of steps, e.g. [{"tool":"add_box","args":{"name":"deck","size":[4,0.2,1.2],"at":[0,1,0],"mat":"wood"}}].
+            Metres, Y up, ground y = 0.
         macro:
           title: Macro
           type: integer
@@ -76,7 +74,7 @@ modules:
           title: Start from an empty scene
           type: boolean
           required: false
-          description: true to replace the whole scene instead of building on it. Only when the user asks for a new scene.
+          description: true replaces the whole scene instead of building on it. Only when the user asks for a new scene.
   function:
     - key: resolver
       handler: index.handler
