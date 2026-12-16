@@ -75,7 +75,7 @@ scripts.set('app.js', `${app}
 html = once(html, '<script type="module" src="./app.js"></script>', '<script src="./host.js"></script>\n  <script type="module" src="./app.js"></script>', 'module script tag');
 await writeFile(join(out, 'index.html'), html);
 const esbuild = await import('esbuild');
-await esbuild.build({ entryPoints: [join(root, 'host', 'host.js')], outfile: join(out, 'host.js'), bundle: true, format: 'iife', target: 'es2020', minify: true, legalComments: 'none', logLevel: 'warning' });
+await esbuild.build({ entryPoints: [join(root, 'host', 'host.js')], outfile: join(out, 'host.js'), bundle: true, format: 'iife', target: 'es2020', minify: true, legalComments: 'none', logLevel: 'warning', define: { __BUILD__: JSON.stringify(`${JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version} · ${new Date().toISOString().slice(0, 16)}`) } });
 for (const [name, body] of scripts) await writeFile(join(out, name), body);
 
 // /api/version as a file: the package version, and the commit when the source is a git checkout

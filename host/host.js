@@ -8,6 +8,7 @@
 // Outside a page macro (the full-page app, or a plain browser) it does nothing.
 import { invoke, view } from '@forge/bridge';
 
+const BUILD = typeof __BUILD__ === 'string' ? __BUILD__ : 'dev';
 const CHUNK = 200_000; // base64 characters per request: a resolver request may be about 500 KB, a stored part at most 240 KiB
 
 const appReady = new Promise((resolve) => {
@@ -52,9 +53,13 @@ const status = (text) => (statusEl.textContent = text);
 
 async function start() {
   // A Custom UI page gets its context from Confluence; a page outside Forge never answers (the local preview).
-  const ctx = await Promise.race([view.getContext(), new Promise((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
-  if (!ctx || ctx.extension?.type !== 'macro' || !ctx.localId || !ctx.extension?.content?.id) return;
+  console.info(`[spider-forge] host ${BUILD}`);
+  const ctx = await Promise.race([view.getContext(), new Promise((r) => setTimeout(() => r(null), 8000))]).catch((e) => (console.warn('[spider-forge] getContext failed', e), null));
+  if (!ctx) return console.warn('[spider-forge] no Forge context (not inside Confluence?)');
+  console.info('[spider-forge] context', { moduleKey: ctx.moduleKey, type: ctx.extension?.type, localId: ctx.localId, content: ctx.extension?.content, isEditing: ctx.extension?.isEditing });
+  if (ctx.extension?.type && ctx.extension.type !== 'macro') return; // the full-page app: nothing to save to
   makeBar();
+  if (!ctx.localId || !ctx.extension?.content?.id) return status(`cannot save here: no ${ctx.localId ? 'page id' : 'macro id'} in the context`);
   status('opening…');
   let info;
   try {
