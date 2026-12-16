@@ -22,8 +22,10 @@ resources:
     path: static/spider
 permissions:
   scopes:
-    - read:confluence-content.summary # may this user edit the page (the content's operations)
-    - read:confluence-content.all # the page's attachment list
+    - read:page:confluence # may this user edit the page (REST v2 operations)
+    - read:blogpost:confluence # the same on a blog post
+    - read:attachment:confluence # the page's attachment list (REST v2)
+    - read:confluence-content.all # (the same reads with classic scopes)
     - readonly:content.attachment:confluence # downloading the saved scene
     - write:confluence-file # saving the scene as an attachment
     - storage:app # the parts of a large scene on their way up

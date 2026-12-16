@@ -26,6 +26,7 @@ const where = (context) => {
     localId: String(localId),
     file: `spider-${String(localId).replace(/[^a-zA-Z0-9-]/g, '')}.3draft`,
     editing: Boolean(context.extension.isEditing),
+    kind: context.extension.content.type === 'blogpost' ? 'blogposts' : 'pages', // (the v2 API's path for it)
   };
 };
 
@@ -37,9 +38,10 @@ const fail = async (what, r) => {
 };
 
 // Can this user change the page? (Then the scene too.) A page open in the editor: yes.
+// (REST v2: the v1 content and attachment-list reads answer 410 Gone on Confluence Cloud.)
 const canEdit = async (w) => {
   if (w.editing) return true;
-  const r = await confluence(route`/wiki/rest/api/content/${w.contentId}?expand=operations`);
+  const r = await confluence(route`/wiki/api/v2/${w.kind}/${w.contentId}/operations`);
   if (!r.ok) return false;
   const { operations = [] } = await r.json();
   return operations.some((o) => o.operation === 'update');
@@ -47,11 +49,11 @@ const canEdit = async (w) => {
 
 // The macro's attachment, or null
 const attachment = async (w) => {
-  const r = await confluence(route`/wiki/rest/api/content/${w.contentId}/child/attachment?filename=${w.file}&expand=version`);
+  const r = await confluence(route`/wiki/api/v2/${w.kind}/${w.contentId}/attachments?filename=${w.file}`);
   if (r.status === 404) return null;
   if (!r.ok) await fail('reading the attachment list', r);
-  const a = (await r.json()).results?.[0];
-  return a ? { id: a.id, version: a.version?.number ?? null, size: a.extensions?.fileSize ?? null, when: a.version?.when ?? null } : null;
+  const a = (await r.json()).results?.find((x) => x.title === w.file);
+  return a ? { id: a.id, version: a.version?.number ?? null, size: a.fileSize ?? null, when: a.version?.createdAt ?? null } : null;
 };
 
 // What the macro needs to start: may this user edit, and is there a saved scene
