@@ -1,0 +1,139 @@
+// The Confluence side of Spider Paint inside the macro's iframe (bundled to static/spider/host.js by scripts/build.mjs).
+//
+// The program hands over a small API when it is up (globalThis.__spiderApp, added to app.js by the build). This file:
+//   - asks the backend (src/index.js) whether this user may edit the page and whether the macro has a saved scene;
+//   - opens the saved scene, or leaves the program's own start when there is none;
+//   - without edit permission: the program's view-only mode (look round, nothing to change);
+//   - with it: a "save to page" button (and Ctrl/Cmd+S) that writes the scene to the page as spider-<id>.3draft.
+// Outside a page macro (the full-page app, or a plain browser) it does nothing.
+import { invoke, view } from '@forge/bridge';
+
+const CHUNK = 200_000; // base64 characters per request: a resolver request may be about 500 KB, a stored part at most 240 KiB
+
+const appReady = new Promise((resolve) => {
+  globalThis.__spiderHost = { ready: resolve };
+  if (globalThis.__spiderApp) resolve(globalThis.__spiderApp);
+});
+
+const toB64 = (buf) => {
+  const bytes = new Uint8Array(buf);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+const fromB64 = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+const gzip = async (text) => toB64(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+const gunzip = async (b64) => new Response(new Blob([fromB64(b64)]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+const errText = (e) => String(e?.message ?? e).replace(/^Error:\s*/, '').slice(0, 160);
+const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+// ---- the bar: a button and a status line, on the free left side of the view
+const css = `
+#spiderHost{position:fixed;left:12px;top:104px;z-index:50;display:flex;flex-direction:column;align-items:flex-start;gap:6px;
+  font:500 12px/1.3 var(--font-mono, ui-monospace, Menlo, monospace);color:#f3efe4;pointer-events:none}
+#spiderHost button{pointer-events:auto;font:inherit;color:inherit;background:#0b0b0a99;border:1.5px solid #f3efe4cc;border-radius:999px;
+  padding:6px 12px;cursor:pointer}
+#spiderHost button:hover{background:#f3efe422}
+#spiderHost button:disabled{opacity:.5;cursor:default}
+#spiderHost button.dirty{border-color:#f1481c;color:#ffd9cc}
+#spiderHost .st{opacity:.8;text-shadow:0 1px 2px #000;max-width:260px}`;
+let bar, button, statusEl;
+const makeBar = () => {
+  const style = document.createElement('style');
+  style.textContent = css;
+  bar = Object.assign(document.createElement('div'), { id: 'spiderHost' });
+  button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'save to page', hidden: true, title: 'Save this scene to the page (Ctrl+S)' });
+  statusEl = Object.assign(document.createElement('div'), { className: 'st' });
+  bar.append(button, statusEl);
+  document.head.append(style);
+  document.body.append(bar);
+};
+const status = (text) => (statusEl.textContent = text);
+
+async function start() {
+  // A Custom UI page gets its context from Confluence; a page outside Forge never answers (the local preview).
+  const ctx = await Promise.race([view.getContext(), new Promise((r) => setTimeout(() => r(null), 4000))]).catch(() => null);
+  if (!ctx || ctx.extension?.type !== 'macro' || !ctx.localId || !ctx.extension?.content?.id) return;
+  makeBar();
+  status('opening…');
+  let info;
+  try {
+    info = await invoke('open');
+  } catch (e) {
+    return status(`could not reach the page: ${errText(e)}`);
+  }
+  const app = await appReady;
+  for (let i = 0; i < 300 && app.busy(); i++) await new Promise((r) => setTimeout(r, 100)); // the program's own start first
+  const canEdit = Boolean(info.canEdit);
+  if (!canEdit) app.setViewOnly(true);
+
+  let savedEdits = app.edits();
+  let saved = false;
+  if (info.attachment) {
+    status('loading the scene…');
+    try {
+      const got = await invoke('load');
+      if (got) {
+        await app.loadScene(JSON.parse(await gunzip(got.gz)));
+        saved = true;
+      }
+    } catch (e) {
+      return status(`the saved scene could not be opened: ${errText(e)}`);
+    }
+    for (let i = 0; i < 300 && app.busy(); i++) await new Promise((r) => setTimeout(r, 100));
+    savedEdits = app.edits();
+  }
+  const when = info.attachment?.when ? new Date(info.attachment.when).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : null;
+  if (!canEdit) return status(saved ? 'view only' : 'view only · nothing saved here yet');
+  status(saved ? `saved ${when ?? ''}`.trim() : 'not saved to the page yet');
+
+  // ---- saving
+  let saving = false;
+  const save = async () => {
+    if (saving) return;
+    saving = true;
+    button.disabled = true;
+    status('saving…');
+    try {
+      const data = await gzip(JSON.stringify(app.sceneFile('spider-paint')));
+      if (data.length <= CHUNK) await invoke('save', { data });
+      else {
+        const upload = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+        const parts = Math.ceil(data.length / CHUNK);
+        for (let n = 0; n < parts; n++) {
+          status(`saving… ${Math.round((n / parts) * 100)}%`);
+          await invoke('put', { upload, n, data: data.slice(n * CHUNK, (n + 1) * CHUNK) });
+        }
+        await invoke('save', { upload, parts });
+      }
+      savedEdits = app.edits();
+      saved = true;
+      status(`saved ${clock()}`);
+    } catch (e) {
+      status(`not saved: ${errText(e)}`);
+    } finally {
+      saving = false;
+      button.disabled = false;
+      mark();
+    }
+  };
+  // "changed since the last save": the program's undo history moved
+  const mark = () => button.classList.toggle('dirty', app.edits() !== savedEdits || !saved);
+  button.hidden = false;
+  button.addEventListener('click', save);
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        e.stopPropagation();
+        save();
+      }
+    },
+    true,
+  );
+  setInterval(mark, 1000);
+  mark();
+}
+
+start();

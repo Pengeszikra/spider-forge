@@ -52,7 +52,30 @@ if (!scripts.has('app.js')) throw new Error('index.html has no inline module scr
 html = once(html, '<link rel="manifest" href="manifest.webmanifest">', '', 'web manifest link');
 scripts.set('app.js', once(scripts.get('app.js'), "fetch('/api/version'", "fetch('./api/version.json'", 'version request'));
 scripts.set('app.js', once(scripts.get('app.js'), "navigator.serviceWorker.register('sw.js')", 'Promise.resolve()', 'service worker'));
+
+// The program's API for host/host.js (saving to and loading from the page). The names are the program's own top-level
+// ones: if one is gone, spider-paint changed and the build stops here.
+const app = scripts.get('app.js');
+for (const name of ['sceneFile', 'loadScene', 'setViewOnly', 'sceneNote', 'allObjects', 'history', 'loading']) {
+  if (!new RegExp(`^    (const|let) ${name}\\b`, 'm').test(app)) throw new Error(`app.js has no top-level ${name} (spider-paint changed: update scripts/build.mjs)`);
+}
+scripts.set('app.js', `${app}
+    // ---- added by spider-forge (scripts/build.mjs): the API of host.js
+    globalThis.__spiderApp = {
+      sceneFile: (name) => sceneFile(name),
+      loadScene: (data) => loadScene(data, true),
+      setViewOnly: (on) => setViewOnly(on),
+      note: (text) => sceneNote(text),
+      busy: () => loading > 0,
+      edits: () => history.length,
+      objects: () => allObjects().filter((o) => !o.temp).length,
+    };
+    globalThis.__spiderHost?.ready(globalThis.__spiderApp);
+`);
+html = once(html, '<script type="module" src="./app.js"></script>', '<script src="./host.js"></script>\n  <script type="module" src="./app.js"></script>', 'module script tag');
 await writeFile(join(out, 'index.html'), html);
+const esbuild = await import('esbuild');
+await esbuild.build({ entryPoints: [join(root, 'host', 'host.js')], outfile: join(out, 'host.js'), bundle: true, format: 'iife', target: 'es2020', minify: true, legalComments: 'none', logLevel: 'warning' });
 for (const [name, body] of scripts) await writeFile(join(out, name), body);
 
 // /api/version as a file: the package version, and the commit when the source is a git checkout

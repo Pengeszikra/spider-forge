@@ -7,15 +7,26 @@ modules:
       description: A walkable, editable 3D scene inside the page
       category: media
       viewportSize: large
+      resolver:
+        function: resolver
   confluence:globalPage:
     - key: spider-paint-page
       resource: spider
       title: Spider Paint
       route: spider-paint
+  function:
+    - key: resolver
+      handler: index.handler
 resources:
   - key: spider
     path: static/spider
 permissions:
+  scopes:
+    - read:confluence-content.summary # may this user edit the page (the content's operations)
+    - read:confluence-content.all # the page's attachment list
+    - readonly:content.attachment:confluence # downloading the saved scene
+    - write:confluence-file # saving the scene as an attachment
+    - storage:app # the parts of a large scene on their way up
   content:
     scripts:
       - unsafe-eval # the engine's WASM kernel (the CSP has no narrower wasm switch here)
@@ -24,6 +35,8 @@ permissions:
       - unsafe-inline
   external:
     fetch:
+      backend:
+        - api.media.atlassian.com # an attachment download redirects here
       client:
         - pengeszikra.github.io # the shared model library, 3draft-models
         - raw.githubusercontent.com # the same files while Pages is off

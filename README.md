@@ -30,6 +30,24 @@ npm run preview                             # the build under a Forge-like CSP a
 
 A new Spider Paint version: change the `spider-paint` version in `package.json`, `npm install`, `npm run deploy`.
 
-## What is not wired yet
+## Saving and permissions
 
-The scene is not saved into Confluence: it lives in the browser's storage, as on the web. No Rovo, no MCP.
+Each macro keeps its own scene as an attachment of its page, `spider-<macro id>.3draft`. Every request runs as the user,
+so Confluence's own permissions decide:
+
+- **can edit the page:** a *save to page* button (or Ctrl/Cmd+S) on the left; it turns red when there are unsaved changes.
+  Each save is a new version of the attachment (a minor edit: no notifications), so earlier ones stay in the page's
+  attachment history.
+- **can only view the page:** Spider Paint's view-only mode: flying and looking round, no editing.
+
+A macro with no saved scene starts the way Spider Paint starts on the web. A copied macro keeps its id, so the copy
+opens the same scene. The full-page app (Apps → Spider Paint) saves nothing to Confluence.
+
+How: `host/host.js` (in the iframe, bundled into `static/spider/host.js`) talks to `src/index.js` (the resolver).
+The build adds a small API to the end of Spider Paint's `app.js` (`globalThis.__spiderApp`).
+
+After changing `manifest.yml` permissions: `npm run deploy`, then `forge install --upgrade`.
+
+## Not wired yet
+
+No Rovo, no MCP.
