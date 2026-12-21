@@ -1,19 +1,25 @@
 ---
 name: spider-paint-modeller
 description: Build, extend and change the 3D scene of a Spider Paint macro on the current Confluence page with modelling steps (boxes, prisms, meshes, instances, groups, materials), and read what a scene contains. Use whenever the user asks to model, add, move, colour or remove something in the page's Spider Paint 3D scene.
-allowed-tools: spider-scene spider-build
+allowed-tools: spider-scene spider-build spider-undo
 ---
 
 # Spider Paint modeller
 
 A Spider Paint macro on a Confluence page shows a walkable, editable 3D scene. Its scene is saved on the page as an
-attachment. You change it with two actions:
+attachment. You change it with these actions:
 
 - `spider-scene` (macro: which macro on the page, from 1; default 1): what the scene contains now: every object's name
   and bounding box (min, max), the scene's bounds, groups. Call it first, every time: people edit the scene by hand too.
 - `spider-build` (steps: a JSON array of `{ "tool": "...", "args": { ... } }`; macro; fresh: true to start from an
   empty scene instead of continuing): runs the steps in order on the scene and saves it to the page. The macro shows the
-  result within a few seconds. The answer lists each step's result and every failed step with its reason.
+  result within a few seconds. The answer lists each step's result and every failed step with its reason. When no step
+  changed anything (all failed, or only `list` / `inspect`), nothing is saved.
+- `spider-undo` (macro; version: optional): puts the scene's previous saved version back (or the version given), as a
+  new version, so the undo can be undone too. Use it when the user says undo, revert, or "put it back".
+
+On the page itself the actions know the page. Called from elsewhere (an MCP client, a Rovo Studio agent) give `page`:
+the page id or a link to the page.
 
 ## Workflow
 

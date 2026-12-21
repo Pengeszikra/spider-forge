@@ -67,8 +67,8 @@ const attachment = async (w) => {
 };
 
 // The attachment's bytes
-const download = async (w, att) => {
-  const r = await confluence(route`/wiki/rest/api/content/${w.contentId}/child/attachment/${att.id}/download`);
+const download = async (w, att, version) => {
+  const r = await confluence(version ? route`/wiki/rest/api/content/${w.contentId}/child/attachment/${att.id}/download?version=${String(version)}` : route`/wiki/rest/api/content/${w.contentId}/child/attachment/${att.id}/download`);
   if (!r.ok) await fail('downloading the scene', r);
   return Buffer.from(await r.arrayBuffer());
 };
@@ -152,11 +152,28 @@ export const handler = resolver.getDefinitions();
 
 // ---- Rovo actions
 
-// The page the agent is on (from the action's context: inputs may be made up by the model, the context is not)
-const pageOf = (payload) => {
+// The page an action works on. In Rovo on a page: the page in the action's context (not an input the model could make
+// up). Called as an MCP tool (a Rovo Studio agent, an outside AI client) there is no page in the context: then the `page`
+// input, a page id or a link to the page. Either way the request runs as the user, so their permissions decide.
+const pageIdOf = (x) => {
+  const t = String(x ?? '').trim();
+  if (/^\d+$/.test(t)) return t;
+  const m = t.match(/\/(?:pages|blog\/\d{4}\/\d{2}\/\d{2}|blogposts?)\/(\d+)/) ?? t.match(/[?&]pageId=(\d+)/);
+  return m ? m[1] : null;
+};
+const pageOf = async (payload) => {
   const c = payload?.context?.confluence ?? {};
-  if (!c.contentId) throw new Error('open the Confluence page with the Spider Paint macro, and ask there');
-  return { contentId: String(c.contentId), kind: /blog/i.test(String(c.resourceType ?? '')) ? 'blogposts' : 'pages' };
+  if (c.contentId) return { contentId: String(c.contentId), kind: /blog/i.test(String(c.resourceType ?? '')) ? 'blogposts' : 'pages' };
+  if (payload?.page === undefined || payload?.page === null || payload?.page === '') throw new Error('which page? Give `page`: the Confluence page id or a link to the page (or ask in Rovo on the page itself)');
+  const id = pageIdOf(payload.page);
+  if (!id) throw new Error(`page: "${String(payload.page).slice(0, 80)}" is not a Confluence page id or page link`);
+  const blog = /\/blog/.test(String(payload.page));
+  for (const kind of blog ? ['blogposts', 'pages'] : ['pages', 'blogposts']) {
+    const r = await confluence(route`/wiki/api/v2/${kind}/${id}`);
+    if (r.ok) return { contentId: id, kind };
+    if (r.status !== 404) await fail('finding the page', r);
+  }
+  throw new Error(`no page ${id} on this site that you can see`);
 };
 
 // The Spider Paint macros in the page's (published) body, in page order: [{ localId }]
@@ -188,13 +205,13 @@ const macrosOn = async (page) => {
 
 // The macro an action works on: the n-th (from 1) on the page
 const macroOf = async (payload) => {
-  const page = pageOf(payload);
+  const page = await pageOf(payload);
   const { title, macros } = await macrosOn(page);
   if (!macros.length) throw new Error('there is no Spider Paint macro in the published page: insert one (type /Spider Paint in the editor), publish the page, then ask again');
   const n = payload.macro === undefined || payload.macro === null || payload.macro === '' ? 1 : Number(payload.macro);
   if (!Number.isInteger(n) || n < 1 || n > macros.length) throw new Error(`macro: a number from 1 to ${macros.length} (the page has ${macros.length} Spider Paint macro${macros.length > 1 ? 's' : ''})`);
   const localId = macros[n - 1].localId;
-  return { title, count: macros.length, n, w: { ...page, localId, file: fileOf(localId) } };
+  return { title, count: macros.length, n, pageId: page.contentId, w: { ...page, localId, file: fileOf(localId) } };
 };
 
 const brief = (x, max = 600) => {
@@ -216,15 +233,19 @@ const sceneOf = async (w, fresh) => {
   return { scene, base, version: att.version };
 };
 
+// the steps that only look: they alone do not make a new version
+const LOOKS = ['list', 'inspect', 'pick', 'sense', 'get_mesh'];
+
 // spider-scene: what the macro shows (objects with their bounding boxes, groups, joints)
 export const rovoScene = async (payload) => {
   try {
-    const { title, count, n, w } = await macroOf(payload);
+    const { title, count, n, w, pageId } = await macroOf(payload);
     const { scene, base, version } = await sceneOf(w, false);
     const list = JSON.parse(scene.call('list', {}).text);
     const objects = list.objects ?? [];
     return answer({
       page: title,
+      page_id: pageId,
       macro: n,
       macros_on_page: count,
       saved: Boolean(base),
@@ -257,19 +278,37 @@ export const rovoBuild = async (payload) => {
     if (steps.length > 400) throw new Error('at most 400 steps in one call: build in batches');
     const fresh = payload.fresh === true || payload.fresh === 'true';
 
-    const { title, count, n, w } = await macroOf(payload);
+    const { title, count, n, w, pageId } = await macroOf(payload);
     const { scene, base } = await sceneOf(w, fresh);
+    let changed = fresh;
     const results = steps.map((s, i) => {
       const tool = s?.tool;
       if (!MODEL_TOOLS.includes(tool)) return { step: i, tool, error: `not a modelling step (one of ${MODEL_TOOLS.join(', ')})` };
       const r = scene.call(tool, s.args ?? {});
       if (r.isError) return { step: i, tool, error: r.text };
+      if (!LOOKS.includes(tool)) changed = true;
       let out = r.text;
       try {
         out = JSON.parse(r.text);
       } catch {}
       return { step: i, tool, result: brief(out, tool === 'list' || tool === 'inspect' || tool === 'sense' ? 1500 : 300) };
     });
+    const bad = results.filter((r) => r.error);
+    // nothing changed (every step failed, or only looked): no new version on the page
+    if (!changed) {
+      return answer({
+        page: title,
+      page_id: pageId,
+        macro: n,
+        macros_on_page: count,
+        steps_run: results.length,
+        steps_failed: bad.length,
+        ...(bad.length ? { failures: bad.slice(0, 20) } : {}),
+        results: results.filter((r) => !r.error).slice(0, 60),
+        saved_version: null,
+        note: 'Nothing changed, so nothing was saved: fix the failed steps and build again.',
+      });
+    }
     const made = JSON.parse(scene.call('export', { compact: true }).text);
     // keep what the modeller does not own (the view, background, vehicle, the sky, metadata); merge the palettes
     let out = made;
@@ -281,9 +320,9 @@ export const rovoBuild = async (payload) => {
     }
     out.name ??= 'spider-paint';
     const saved = await upload(w, Buffer.from(JSON.stringify(out)), 'Spider Paint scene (Rovo)');
-    const bad = results.filter((r) => r.error);
     return answer({
       page: title,
+      page_id: pageId,
       macro: n,
       macros_on_page: count,
       objects: (made.objects ?? []).length,
@@ -294,6 +333,27 @@ export const rovoBuild = async (payload) => {
       saved_version: saved.version,
       note: 'Saved to the page. The Spider Paint macro shows it within a few seconds (it reloads by itself unless someone has unsaved edits in it).',
     });
+  } catch (e) {
+    return failed(e);
+  }
+};
+
+// spider-undo: put an earlier version of a macro's scene back (by default the one before the newest). Confluence keeps
+// every version of the attachment, so this is a new version with the old content: nothing is lost, it can be undone too.
+export const rovoUndo = async (payload) => {
+  try {
+    const { title, count, n, w, pageId } = await macroOf(payload);
+    const att = await attachment(w);
+    if (!att || !att.version) throw new Error('this macro has no saved scene yet');
+    const to = payload.version === undefined || payload.version === null || payload.version === '' ? att.version - 1 : Number(payload.version);
+    if (!Number.isInteger(to) || to < 1 || to >= att.version) throw new Error(att.version < 2 ? 'the scene has only one saved version: there is nothing earlier to go back to' : `version: a number from 1 to ${att.version - 1} (the newest is ${att.version})`);
+    const old = await download(w, att, to);
+    const saved = await upload(w, old, `Spider Paint scene (Rovo: back to version ${to})`);
+    const scene = createScene();
+    const r = scene.call('import', { json: old.toString('utf8') });
+    const objects = r.isError ? null : (JSON.parse(scene.call('list', {}).text).objects ?? []).length;
+    return answer({ page: title,
+      page_id: pageId, macro: n, macros_on_page: count, restored_version: to, saved_version: saved.version, ...(objects === null ? {} : { objects }), note: `Version ${to} is back as version ${saved.version}; the macro shows it within a few seconds.` });
   } catch (e) {
     return failed(e);
   }
