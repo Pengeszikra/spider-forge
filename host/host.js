@@ -74,6 +74,30 @@ async function start() {
 
   let savedEdits = app.edits();
   let saved = false;
+  // ---- unsaved edits kept in the browser (localStorage), so a reload, a crash or leaving the page does not lose them
+  const draftKey = `spider-draft:${ctx.extension.content.id}:${ctx.localId}`;
+  const draft = {
+    get: () => {
+      try {
+        return JSON.parse(localStorage.getItem(draftKey) ?? 'null');
+      } catch {
+        return null;
+      }
+    },
+    put: (d) => {
+      try {
+        localStorage.setItem(draftKey, JSON.stringify(d));
+        return true;
+      } catch {
+        return false; // (full, or no storage in this frame)
+      }
+    },
+    drop: () => {
+      try {
+        localStorage.removeItem(draftKey);
+      } catch {}
+    },
+  };
   let version = null; // the attachment version on screen
   const settle = async () => {
     for (let i = 0; i < 300 && app.busy(); i++) await new Promise((r) => setTimeout(r, 100));
@@ -89,6 +113,7 @@ async function start() {
     saved = true;
     return true;
   };
+  const found = canEdit ? draft.get() : null; // (read before anything here can overwrite it)
   if (info.attachment) {
     status('loading the scene…');
     try {
@@ -98,7 +123,8 @@ async function start() {
     }
   }
   const when = info.attachment?.when ? new Date(info.attachment.when).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : null;
-  const dirty = () => canEdit && app.edits() !== savedEdits; // edits here since the last load or save
+  let restored = false; // the scene on screen came from a kept draft: unsaved until saved
+  const dirty = () => canEdit && (restored || app.edits() !== savedEdits); // edits here since the last load or save
   // ---- a newer version on the page (Rovo built something, or another user saved): reload it, unless there are edits here
   let loadNewer = null;
   let checking = false;
@@ -111,6 +137,7 @@ async function start() {
         if (!dirty()) {
           status('a newer version on the page: loading…');
           await loadFromPage();
+          draft.drop();
           status(`updated from the page ${clock()}`);
         } else if (loadNewer) {
           loadNewer.hidden = false;
@@ -132,6 +159,8 @@ async function start() {
     status('loading…');
     try {
       await loadFromPage();
+      restored = false;
+      draft.drop();
       status(`loaded from the page ${clock()}`);
     } catch (e) {
       status(`could not load: ${errText(e)}`);
@@ -161,6 +190,9 @@ async function start() {
       if (loadNewer) loadNewer.hidden = true;
       savedEdits = app.edits();
       saved = true;
+      restored = false;
+      draft.drop();
+      if (restoreBtn) restoreBtn.hidden = true;
       status(`saved ${clock()}`);
     } catch (e) {
       status(`not saved: ${errText(e)}`);
@@ -187,6 +219,38 @@ async function start() {
   );
   setInterval(mark, 1000);
   mark();
+
+  // keep the unsaved edits every few seconds; offer the ones a reload left behind
+  let keptAt = -1;
+  setInterval(async () => {
+    if (saving || !dirty() || app.busy()) return;
+    const n = app.edits();
+    if (n === keptAt && !restored) return;
+    try {
+      const gz = await gzip(JSON.stringify(app.sceneFile('spider-paint')));
+      if (gz.length < 4_000_000 && draft.put({ at: Date.now(), version, gz })) keptAt = n;
+    } catch {}
+  }, 4000);
+  let restoreBtn = null;
+  if (found?.gz) {
+    const at = new Date(found.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+    restoreBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: `restore unsaved edits (${at})`, title: 'Edits made here that were never saved to the page: bring them back (then save to keep them)' });
+    bar.insertBefore(restoreBtn, statusEl);
+    status(found.version && version && found.version !== version ? 'unsaved edits from before; the page has a newer version since' : 'unsaved edits from before are kept here');
+    restoreBtn.addEventListener('click', async () => {
+      restoreBtn.hidden = true;
+      status('restoring…');
+      try {
+        await app.loadScene(JSON.parse(await gunzip(found.gz)));
+        await settle();
+        restored = true;
+        mark();
+        status('restored: save to page to keep it');
+      } catch (e) {
+        status(`could not restore: ${errText(e)}`);
+      }
+    });
+  }
 }
 
 start();

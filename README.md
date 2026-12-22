@@ -40,6 +40,10 @@ so Confluence's own permissions decide:
   attachment history.
 - **can only view the page:** Spider Paint's view-only mode: flying and looking round, no editing.
 
+Unsaved edits are also kept in the browser every few seconds. After a reload (or a crash) the macro offers *restore
+unsaved edits*; saving to the page drops the kept copy. The browser's Back (a Mac touch bar, a trackpad swipe) never
+takes the program out of the frame (Spider Paint 26.12.22002 and later): leave with Confluence's own links.
+
 A macro with no saved scene starts the way Spider Paint starts on the web. A copied macro keeps its id, so the copy
 opens the same scene. The full-page app (Apps → Spider Paint) saves nothing to Confluence.
 
@@ -83,5 +87,6 @@ today's Forge CLI schema does not accept it yet, so it is not in `manifest.yml`.
 ## Tests
 
 ```sh
-npm test        # builds, then runs the Rovo / MCP actions against an in-memory Confluence (test/rovo.mjs)
+npm test        # builds; the Rovo / MCP actions against an in-memory Confluence (test/rovo.mjs); the macro's
+                # kept drafts in a browser with a mocked bridge (test/host-browser.mjs, needs playwright, else skipped)
 ```
