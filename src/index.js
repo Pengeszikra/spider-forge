@@ -83,11 +83,15 @@ const upload = async (w, scene, comment = 'Spider Paint scene') => {
     scene,
     Buffer.from(`\r\n${field('minorEdit', 'true')}${field('comment', comment)}--${boundary}--\r\n`),
   ]);
-  const r = await confluence(route`/wiki/rest/api/content/${w.contentId}/child/attachment`, {
-    method: 'PUT',
-    headers: { 'X-Atlassian-Token': 'no-check', 'Content-Type': `multipart/form-data; boundary=${boundary}`, Accept: 'application/json' },
-    body: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
-  });
+  const put = (draft) =>
+    confluence(draft ? route`/wiki/rest/api/content/${w.contentId}/child/attachment?status=draft` : route`/wiki/rest/api/content/${w.contentId}/child/attachment`, {
+      method: 'PUT',
+      headers: { 'X-Atlassian-Token': 'no-check', 'Content-Type': `multipart/form-data; boundary=${boundary}`, Accept: 'application/json' },
+      body: body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
+    });
+  let r = await put(false);
+  if (r.status === 404) r = await put(true); // (a page not published yet: a draft takes its attachments so)
+  if (r.status === 404) throw new Error('the page is not published yet: publish it, then save');
   if (r.status === 403) throw new Error('you may not edit this page, so the scene cannot be saved');
   if (!r.ok) await fail('saving the scene', r);
   const j = await r.json();
