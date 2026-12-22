@@ -4,6 +4,7 @@ modules:
     - key: spider-paint-macro
       resource: spider
       title: Spider Paint
+      icon: resource:spider;icons/icon-192.png
       description: A walkable, editable 3D scene inside the page
       category: media
       viewportSize: large
@@ -13,10 +14,12 @@ modules:
     - key: spider-paint-page
       resource: spider
       title: Spider Paint
+      icon: resource:spider;icons/icon-192.png
       route: spider-paint
   rovo:agent:
     - key: spider-paint-modeller-agent
       name: Spider Paint modeller
+      icon: resource:spider;icons/icon-192.png
       description: Builds and changes the 3D scenes of the Spider Paint macros on this page.
       prompt: resource:rovo;agent.md
       conversationStarters:
