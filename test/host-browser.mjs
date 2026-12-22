@@ -51,14 +51,14 @@ assert.ok(made > before, `M made an object (${before} -> ${made})`);
 await page.waitForTimeout(5500); // the draft is kept every 4 s
 await open(); // a reload: the edit is gone from the program, the draft is offered
 assert.equal(await page.evaluate(() => globalThis.__spiderApp.objects()), before, 'a reload starts over');
-assert.ok((await text()).some((t) => /^restore unsaved edits/.test(t)), `the restore button (${await text()})`);
-if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-1.png`, clip: { x: 0, y: 60, width: 520, height: 200 } });
-await page.click('#spiderHost button:has-text("restore unsaved edits")');
+assert.ok((await text()).some((t) => /^restore \d/.test(t)), `the restore button (${await text()})`);
+if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-1.png`, clip: { x: 0, y: 440, width: 1000, height: 200 } });
+await page.click('#spiderHost button:has-text("restore")');
 await page.waitForFunction((n) => globalThis.__spiderApp.objects() === n, made, { timeout: 15000 });
-await page.waitForFunction(() => /save to page to keep it/.test(document.querySelector('#spiderHost .st').textContent), null, { timeout: 15000 });
+await page.waitForFunction(() => /save to keep it/.test(document.querySelector('#spiderHost .st').textContent), null, { timeout: 15000 });
 assert.equal(await page.evaluate(() => document.querySelector('#spiderHost button').classList.contains('dirty')), true, 'restored = unsaved');
-if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-2.png`, clip: { x: 0, y: 60, width: 520, height: 200 } });
-await page.click('#spiderHost button:has-text("save to page")');
+if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-2.png`, clip: { x: 0, y: 440, width: 1000, height: 200 } });
+await page.click('#spiderHost button:has-text("save")');
 await page.waitForFunction(() => /saved/.test(document.querySelector('#spiderHost .st').textContent), null, { timeout: 15000 });
 await page.waitForTimeout(500);
 assert.equal(await page.evaluate(() => localStorage.getItem('spider-draft:100:mac-1')), null, 'saving drops the kept draft');
@@ -73,7 +73,7 @@ await page.evaluate(async () => {
 await page.waitForFunction(() => /updated from the page/.test(document.querySelector('#spiderHost .st').textContent), null, { timeout: 15000 });
 assert.equal(await page.evaluate(() => globalThis.__spiderApp.objects()), 1, 'the newer version is on screen');
 await page.waitForTimeout(6000); // the next version checks: nothing to offer
-assert.ok(!(await text()).some((t) => /load the page version/.test(t)), `no offer (${await text()})`);
+assert.ok(!(await text()).some((t) => /page version/.test(t)), `no offer (${await text()})`);
 assert.equal(await page.evaluate(() => document.querySelector('#spiderHost button').classList.contains('dirty')), false, 'not dirty after loading');
 assert.deepEqual(errors, []);
 await browser.close();

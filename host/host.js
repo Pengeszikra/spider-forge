@@ -4,7 +4,7 @@
 //   - asks the backend (src/index.js) whether this user may edit the page and whether the macro has a saved scene;
 //   - opens the saved scene, or leaves the program's own start when there is none;
 //   - without edit permission: the program's view-only mode (look round, nothing to change);
-//   - with it: a "save to page" button (and Ctrl/Cmd+S) that writes the scene to the page as spider-<id>.3draft.
+//   - with it: a "save" button (to the page) (and Ctrl/Cmd+S) that writes the scene to the page as spider-<id>.3draft.
 // Outside a page macro (the full-page app, or a plain browser) it does nothing.
 import { invoke, view } from '@forge/bridge';
 
@@ -28,25 +28,28 @@ const gunzip = async (b64) => new Response(new Blob([fromB64(b64)]).stream().pip
 const errText = (e) => String(e?.message ?? e).replace(/^Error:\s*/, '').slice(0, 160);
 const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-// ---- the bar: a button and a status line, on the free left side of the view
+// ---- the bar: in the bottom strip of the view, at its left (the readouts move to the right): small, as they are, so nothing
+// of the program is covered (its HUD, the edit keys)
 const css = `
-#spiderHost{position:fixed;left:12px;top:104px;z-index:50;display:flex;flex-direction:column;align-items:flex-start;gap:6px;
-  font:600 13px/1.3 var(--font-mono, ui-monospace, Menlo, monospace);letter-spacing:.04em;color:var(--hudInk, #f2ead3);pointer-events:none}
-#spiderHost .keys{display:flex;gap:2px;padding:4px 6px;border-radius:10px;background:var(--hudBar, rgba(11, 11, 10, 0.62));pointer-events:auto}
+#spiderHost{position:fixed;left:10px;bottom:max(2px, env(safe-area-inset-bottom, 0px));z-index:8;display:flex;flex-direction:row;align-items:baseline;gap:10px;
+  font:600 10px/1.4 var(--font-mono, ui-monospace, Menlo, monospace);letter-spacing:.08em;text-transform:uppercase;color:var(--hudInk, #f2ead3);pointer-events:none;
+  max-width:calc(100vw - 20px);white-space:nowrap}
+#spiderHost .keys{display:flex;gap:2px;pointer-events:auto}
 #spiderHost .keys:not(:has(button:not([hidden]))){display:none}
-#spiderHost button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;border-radius:7px;height:32px;padding:0 9px;
-  cursor:pointer;-webkit-tap-highlight-color:transparent}
+#spiderHost button{font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;background:none;border:0;border-radius:5px;padding:2px 6px;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb, currentColor 30%, transparent) !important}
 #spiderHost button:hover{background:color-mix(in srgb, currentColor 14%, transparent)}
 #spiderHost button:active{background:color-mix(in srgb, currentColor 22%, transparent)}
 #spiderHost button:disabled{opacity:.5;cursor:default}
-#spiderHost button.dirty{color:var(--red, #f1481c);box-shadow:inset 0 -2px 0 var(--red, #f1481c) !important}
-#spiderHost .st{font-weight:500;font-size:12px;opacity:.8;text-shadow:0 1px 2px #0008;max-width:300px;padding-left:6px}`;
+#spiderHost button.dirty{color:var(--red, #f1481c);box-shadow:inset 0 0 0 1px var(--red, #f1481c) !important}
+#spiderHost .st{font-weight:500;opacity:.7;overflow:hidden;text-overflow:ellipsis;min-width:0}
+footer.console .read{left:auto !important;right:10px !important;transform:none !important;max-width:calc(100vw - 340px) !important}`;
 let bar, keys, button, statusEl;
 const makeBar = () => {
   const style = document.createElement('style');
   style.textContent = css;
   bar = Object.assign(document.createElement('div'), { id: 'spiderHost' });
-  button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'save to page', hidden: true, title: 'Save this scene to the page (Ctrl+S)' });
+  button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'save', hidden: true, title: 'Save this scene to the page (Ctrl+S)' });
   statusEl = Object.assign(document.createElement('div'), { className: 'st' });
   keys = Object.assign(document.createElement('div'), { className: 'keys' });
   keys.append(button);
@@ -155,7 +158,7 @@ async function start() {
           status(`updated from the page ${clock()}`);
         } else if (loadNewer) {
           loadNewer.hidden = false;
-          status('a newer version is on the page; saving here would overwrite it');
+          status('the page has a newer version');
         }
       }
     } catch {
@@ -166,7 +169,7 @@ async function start() {
   let saving = false;
   if (!canEdit) return status(saved ? 'view only' : 'view only · nothing saved here yet');
   status(saved ? `saved ${when ?? ''}`.trim() : 'not saved to the page yet');
-  loadNewer = Object.assign(document.createElement('button'), { type: 'button', textContent: 'load the page version', hidden: true, title: 'Drop the edits here and load what is saved on the page' });
+  loadNewer = Object.assign(document.createElement('button'), { type: 'button', textContent: 'page version', hidden: true, title: 'Drop the edits here and load what is saved on the page' });
   keys.append(loadNewer);
   loadNewer.addEventListener('click', async () => {
     loadNewer.hidden = true;
@@ -249,9 +252,9 @@ async function start() {
   if (found?.gz) {
     const d = new Date(found.at);
     const at = d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-    restoreBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: `restore unsaved edits ${at}`, title: 'Edits made here that were never saved to the page: bring them back (then save to keep them)' });
+    restoreBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: `restore ${at}`, title: 'Edits made here that were never saved to the page: bring them back (then save to keep them)' });
     keys.append(restoreBtn);
-    status(found.version && version && found.version !== version ? 'unsaved edits from before; the page has a newer version since' : 'unsaved edits from before are kept here');
+    status(found.version && version && found.version !== version ? 'unsaved edits kept (the page is newer)' : 'unsaved edits kept');
     restoreBtn.addEventListener('click', async () => {
       restoreBtn.hidden = true;
       status('restoring…');
@@ -260,7 +263,7 @@ async function start() {
         await settle();
         restored = true;
         mark();
-        status('restored: save to page to keep it');
+        status('restored: save to keep it');
       } catch (e) {
         status(`could not restore: ${errText(e)}`);
       }

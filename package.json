@@ -1,6 +1,6 @@
 {
   "name": "spider-forge",
-  "version": "26.12.22002",
+  "version": "26.12.22003",
   "description": "Spider Paint as an Atlassian Forge app: a Confluence macro and a full page",
   "private": true,
   "license": "MIT",
