@@ -31,21 +31,26 @@ const clock = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute:
 // ---- the bar: a button and a status line, on the free left side of the view
 const css = `
 #spiderHost{position:fixed;left:12px;top:104px;z-index:50;display:flex;flex-direction:column;align-items:flex-start;gap:6px;
-  font:500 12px/1.3 var(--font-mono, ui-monospace, Menlo, monospace);color:#f3efe4;pointer-events:none}
-#spiderHost button{pointer-events:auto;font:inherit;color:inherit;background:#0b0b0a99;border:1.5px solid #f3efe4cc;border-radius:999px;
-  padding:6px 12px;cursor:pointer}
-#spiderHost button:hover{background:#f3efe422}
+  font:600 13px/1.3 var(--font-mono, ui-monospace, Menlo, monospace);letter-spacing:.04em;color:var(--hudInk, #f2ead3);pointer-events:none}
+#spiderHost .keys{display:flex;gap:2px;padding:4px 6px;border-radius:10px;background:var(--hudBar, rgba(11, 11, 10, 0.62));pointer-events:auto}
+#spiderHost .keys:not(:has(button:not([hidden]))){display:none}
+#spiderHost button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;border-radius:7px;height:32px;padding:0 9px;
+  cursor:pointer;-webkit-tap-highlight-color:transparent}
+#spiderHost button:hover{background:color-mix(in srgb, currentColor 14%, transparent)}
+#spiderHost button:active{background:color-mix(in srgb, currentColor 22%, transparent)}
 #spiderHost button:disabled{opacity:.5;cursor:default}
-#spiderHost button.dirty{border-color:#f1481c;color:#ffd9cc}
-#spiderHost .st{opacity:.8;text-shadow:0 1px 2px #000;max-width:260px}`;
-let bar, button, statusEl;
+#spiderHost button.dirty{color:var(--red, #f1481c);box-shadow:inset 0 -2px 0 var(--red, #f1481c) !important}
+#spiderHost .st{font-weight:500;font-size:12px;opacity:.8;text-shadow:0 1px 2px #0008;max-width:300px;padding-left:6px}`;
+let bar, keys, button, statusEl;
 const makeBar = () => {
   const style = document.createElement('style');
   style.textContent = css;
   bar = Object.assign(document.createElement('div'), { id: 'spiderHost' });
   button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'save to page', hidden: true, title: 'Save this scene to the page (Ctrl+S)' });
   statusEl = Object.assign(document.createElement('div'), { className: 'st' });
-  bar.append(button, statusEl);
+  keys = Object.assign(document.createElement('div'), { className: 'keys' });
+  keys.append(button);
+  bar.append(keys, statusEl);
   document.head.append(style);
   document.body.append(bar);
 };
@@ -162,7 +167,7 @@ async function start() {
   if (!canEdit) return status(saved ? 'view only' : 'view only · nothing saved here yet');
   status(saved ? `saved ${when ?? ''}`.trim() : 'not saved to the page yet');
   loadNewer = Object.assign(document.createElement('button'), { type: 'button', textContent: 'load the page version', hidden: true, title: 'Drop the edits here and load what is saved on the page' });
-  bar.insertBefore(loadNewer, statusEl);
+  keys.append(loadNewer);
   loadNewer.addEventListener('click', async () => {
     loadNewer.hidden = true;
     status('loading…');
@@ -242,9 +247,10 @@ async function start() {
   }, 4000);
   let restoreBtn = null;
   if (found?.gz) {
-    const at = new Date(found.at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-    restoreBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: `restore unsaved edits (${at})`, title: 'Edits made here that were never saved to the page: bring them back (then save to keep them)' });
-    bar.insertBefore(restoreBtn, statusEl);
+    const d = new Date(found.at);
+    const at = d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : d.toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+    restoreBtn = Object.assign(document.createElement('button'), { type: 'button', textContent: `restore unsaved edits ${at}`, title: 'Edits made here that were never saved to the page: bring them back (then save to keep them)' });
+    keys.append(restoreBtn);
     status(found.version && version && found.version !== version ? 'unsaved edits from before; the page has a newer version since' : 'unsaved edits from before are kept here');
     restoreBtn.addEventListener('click', async () => {
       restoreBtn.hidden = true;

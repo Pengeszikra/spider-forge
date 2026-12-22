@@ -52,10 +52,12 @@ await page.waitForTimeout(5500); // the draft is kept every 4 s
 await open(); // a reload: the edit is gone from the program, the draft is offered
 assert.equal(await page.evaluate(() => globalThis.__spiderApp.objects()), before, 'a reload starts over');
 assert.ok((await text()).some((t) => /^restore unsaved edits/.test(t)), `the restore button (${await text()})`);
+if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-1.png`, clip: { x: 0, y: 60, width: 520, height: 200 } });
 await page.click('#spiderHost button:has-text("restore unsaved edits")');
 await page.waitForFunction((n) => globalThis.__spiderApp.objects() === n, made, { timeout: 15000 });
 await page.waitForFunction(() => /save to page to keep it/.test(document.querySelector('#spiderHost .st').textContent), null, { timeout: 15000 });
 assert.equal(await page.evaluate(() => document.querySelector('#spiderHost button').classList.contains('dirty')), true, 'restored = unsaved');
+if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-2.png`, clip: { x: 0, y: 60, width: 520, height: 200 } });
 await page.click('#spiderHost button:has-text("save to page")');
 await page.waitForFunction(() => /saved/.test(document.querySelector('#spiderHost .st').textContent), null, { timeout: 15000 });
 await page.waitForTimeout(500);
