@@ -54,12 +54,25 @@ assert.equal(await page.evaluate(() => globalThis.__spiderApp.objects()), before
 assert.ok((await text()).some((t) => /^restore unsaved edits/.test(t)), `the restore button (${await text()})`);
 await page.click('#spiderHost button:has-text("restore unsaved edits")');
 await page.waitForFunction((n) => globalThis.__spiderApp.objects() === n, made, { timeout: 15000 });
-assert.ok((await text()).some((t) => /save to page to keep it/.test(t)));
+await page.waitForFunction(() => /save to page to keep it/.test(document.querySelector('#spiderHost .st').textContent), null, { timeout: 15000 });
 assert.equal(await page.evaluate(() => document.querySelector('#spiderHost button').classList.contains('dirty')), true, 'restored = unsaved');
 await page.click('#spiderHost button:has-text("save to page")');
 await page.waitForFunction(() => /saved/.test(document.querySelector('#spiderHost .st').textContent), null, { timeout: 15000 });
 await page.waitForTimeout(500);
 assert.equal(await page.evaluate(() => localStorage.getItem('spider-draft:100:mac-1')), null, 'saving drops the kept draft');
+// someone else (Rovo) saves a newer version, nothing edited here: it is loaded by itself, no "load the page version" offer
+await page.evaluate(async () => {
+  const app = globalThis.__spiderApp;
+  const f = app.sceneFile('spider-paint');
+  f.objects = f.objects.slice(0, 1); // a different scene: one object
+  const gz = btoa(String.fromCharCode(...new Uint8Array(await new Response(new Blob([JSON.stringify(f)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())));
+  globalThis.__saves.push({ data: gz });
+});
+await page.waitForFunction(() => /updated from the page/.test(document.querySelector('#spiderHost .st').textContent), null, { timeout: 15000 });
+assert.equal(await page.evaluate(() => globalThis.__spiderApp.objects()), 1, 'the newer version is on screen');
+await page.waitForTimeout(6000); // the next version checks: nothing to offer
+assert.ok(!(await text()).some((t) => /load the page version/.test(t)), `no offer (${await text()})`);
+assert.equal(await page.evaluate(() => document.querySelector('#spiderHost button').classList.contains('dirty')), false, 'not dirty after loading');
 assert.deepEqual(errors, []);
 await browser.close();
 server.close();

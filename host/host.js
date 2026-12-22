@@ -101,6 +101,15 @@ async function start() {
   let version = null; // the attachment version on screen
   const settle = async () => {
     for (let i = 0; i < 300 && app.busy(); i++) await new Promise((r) => setTimeout(r, 100));
+    // a loaded scene can still add to the undo history for a moment (derived meshes, instances): wait until it holds still,
+    // so its own steps do not count as edits made here (else a newer page version is not loaded by itself)
+    let n = app.edits();
+    for (let i = 0, still = 0; i < 50 && still < 6; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      const m = app.edits();
+      still = m === n && !app.busy() ? still + 1 : 0;
+      n = m;
+    }
   };
   // the page's scene into the program (at start, and when Rovo or someone else saved a newer one)
   const loadFromPage = async () => {
